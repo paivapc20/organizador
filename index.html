@@ -739,18 +739,21 @@ function atDel(){
 }
 const iniList=()=>{
   const l=Object.values(S.ini);
-  return l.length?`<div class="w"><table><thead><tr><th class="l">Publicador</th><th>Tipo</th><th>Desde</th></tr></thead><tbody>${l.map(v=>`<tr><td class="l">${esc(v.nm)}</td><td>${v.t==="r"?"Reactivado":"Nuevo"}</td><td>${MN[v.m]} ${v.y}</td></tr>`).join("")}</tbody></table></div>`:"";
+  return l.length?`<div class="w"><table><thead><tr><th class="l">Publicador</th><th>Tipo</th><th>Desde</th></tr></thead><tbody>${l.map(v=>`<tr><td class="l">${esc(v.nm)}</td><td>${({r:"Reactivado",l:"Llegó de otra congregación"})[v.t]||"Nuevo"}</td><td>${MN[v.m]} ${v.y}</td></tr>`).join("")}</tbody></table></div>`:"";
 };
+const INI_HINT={n:"Nuevo publicador: debe informar desde el mes indicado.",r:"Reactivado: estaba inactivo y vuelve a informar desde el mes indicado. Cuenta como reactivado en el Análisis de ese año de servicio.",l:"Llegó de otra congregación: se cuenta desde el mes de llegada. No cuenta como reactivado ni como inactivo, y los meses anteriores no son faltas."};
+function iniType(){$("itn").textContent=INI_HINT[$("it").value]||""}
 function iniFill(){
   const v=S.ini[nk($("ip").value)];
   if(v){$("it").value=v.t;$("iy").value=v.y;$("im").value=v.m}
+  iniType();
   $("is").textContent=v?"Ya tiene fecha de inicio: puedes corregirla.":"";
 }
 function iniSave(){
   const nm=$("ip").value.trim(),y=+$("iy").value,m=+$("im").value;
   if(!nm||!(y>1900&&y<2100))return alert("Escribe el nombre y un año válido.");
   S.ini[nk(nm)]={nm,t:$("it").value,y,m};save();
-  $("is").textContent="✓ Guardado: cuenta desde "+MN[m]+" "+y+". Los meses anteriores ya no cuentan como faltas.";
+  $("is").textContent=$("it").value==="l"?"✓ Llegada registrada: "+MN[m]+" "+y+". No se contará como reactivado ni como inactivo; los meses anteriores no son faltas.":"✓ Guardado: cuenta desde "+MN[m]+" "+y+". Los meses anteriores ya no cuentan como faltas.";
   $("il").innerHTML=iniList();
 }
 function iniDel(){
@@ -878,9 +881,9 @@ function cfgReg(){
   return`<div class="box"><b>✍ Agregar o corregir un informe mensual</b><div class="nt">Para actividad que no está en el formulario de Google (por ejemplo, años anteriores). Usa el año calendario real: septiembre de 2005 = año 2005. Si el publicador y mes ya existen, se corrige. Tras guardar, avanza solo al mes siguiente.</div>
   <div class="frow">${fl("Publicador",`<input type="text" id="rn" list="dl" autocomplete="off" onchange="regFill()"><datalist id="dl">${S.pubs.map(p=>`<option value="${esc(p.nome)}">`).join("")}</datalist>`)}${fl("Año",`<input type="text" inputmode="numeric" id="ry" value="${n.getFullYear()}" style="min-width:0;width:90px" onchange="regFill()">`)}${fl("Mes",`<select id="rm" onchange="regFill()">${opt(MS,n.getMonth()+1)}</select>`)}${fl("Participó",yn("rp"))}${fl("Precursor auxiliar",yn("ra"))}${fl("Horas",`<input type="text" inputmode="decimal" id="rh" style="min-width:0;width:80px">`)}${fl("Cursos bíblicos",`<input type="text" inputmode="numeric" id="rc" style="min-width:0;width:80px">`)}${fl("Notas",`<input type="text" id="rt">`)}</div>
   <button class="a" onclick="regSave()">Guardar informe</button><button class="a d" onclick="regDel()">Eliminar</button><div class="nt" id="rs"></div></div>
-  <div class="box"><b>🆕 Nuevo publicador o reactivación</b><div class="nt">Anota desde qué mes debe informar. Los meses anteriores no cuentan como faltas (se muestran con “—” en Irregulares) y la persona sale de Inactivos si estaba allí. Los informes anteriores se conservan. No se pisa al recargar los Excel.</div>
-  <div class="frow">${fl("Publicador",`<input type="text" id="ip" list="dl" autocomplete="off" onchange="iniFill()">`)}${fl("Tipo",`<select id="it"><option value="n">Nuevo publicador</option><option value="r">Reactivado</option></select>`)}${fl("Mes",`<select id="im">${opt(MS,n.getMonth()+1)}</select>`)}${fl("Año",`<input type="text" inputmode="numeric" id="iy" value="${n.getFullYear()}" style="min-width:0;width:90px">`)}</div>
-  <button class="a" onclick="iniSave()">Guardar</button><button class="a d" onclick="iniDel()">Quitar fecha</button><div class="nt" id="is"></div><div id="il">${iniList()}</div></div>
+  <div class="box"><b>🆕 Nuevo publicador o reactivación</b><div class="nt">Anota desde qué mes debe informar (o en qué mes llegó, si viene de otra congregación). Los meses anteriores no cuentan como faltas (se muestran con “—” en Irregulares) y la persona sale de Inactivos si estaba allí. Los informes anteriores se conservan. No se pisa al recargar los Excel.</div>
+  <div class="frow">${fl("Publicador",`<input type="text" id="ip" list="dl" autocomplete="off" onchange="iniFill()">`)}${fl("Tipo",`<select id="it" onchange="iniType()"><option value="n">Nuevo publicador</option><option value="r">Reactivado</option><option value="l">Llegó de otra congregación</option></select>`)}${fl("Mes (de inicio o llegada)",`<select id="im">${opt(MS,n.getMonth()+1)}</select>`)}${fl("Año",`<input type="text" inputmode="numeric" id="iy" value="${n.getFullYear()}" style="min-width:0;width:90px">`)}</div>
+  <button class="a" onclick="iniSave()">Guardar</button><button class="a d" onclick="iniDel()">Quitar fecha</button><div class="nt" id="itn">${INI_HINT.n}</div><div class="nt" id="is"></div><div id="il">${iniList()}</div></div>
   <div class="box"><b>📅 Asistencia a las reuniones (total del mes)</b><div class="nt">Igual que la tarjeta S-88: escribe el número de reuniones y la asistencia total del mes. El promedio semanal se calcula solo. Si ya había datos de ese mes y tipo, se reemplazan.</div>
   <div class="frow">${fl("Año",`<input type="text" inputmode="numeric" id="ay2" value="${n.getFullYear()}" style="min-width:0;width:90px" onchange="atFill()">`)}${fl("Mes",`<select id="am2" onchange="atFill()">${opt(MS,n.getMonth()+1)}</select>`)}${fl("Tipo de reunión",`<select id="aw" onchange="atFill()"><option value="0">Entre semana</option><option value="1">Fin de semana</option></select>`)}${fl("N.º de reuniones",`<input type="text" inputmode="numeric" id="an" style="min-width:0;width:90px" oninput="atAvg()">`)}${fl("Asistencia total",`<input type="text" inputmode="numeric" id="ai" style="min-width:0;width:110px" oninput="atAvg()">`)}${fl("Promedio semanal (automático)",`<b id="ap" style="font-size:20px;padding:6px 0">—</b>`)}</div>
   <button class="a" onclick="atSave()">Guardar asistencia</button><button class="a d" onclick="atDel()">Eliminar</button><div class="nt" id="as"></div></div>`;
