@@ -145,6 +145,8 @@ table.s88 tr.avg td.lbl{text-align:right;font-size:10px}
 /* ---- modo consulta / solo S-21 ---- */
 body.ro .edit{display:none!important}
 body.only #gn,body.only #ps{display:none!important}
+.pcirc{display:none;font-size:13px;margin:0 0 8px}
+@media print{.pcirc{display:block}}
 /* ---- impresión ---- */
 @media print{
   header.app,.tb,.seg,.wn,.ok,.no,#bn,.nt.no{display:none!important}
@@ -204,7 +206,7 @@ const F={};
 let GR="reg",TAB="inf";
 const KP="orgreg_p",KC="orgreg_c",KD="orgreg_d_";
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const blank=()=>({pubs:[],rep:{},att:{},aa:{},gm:{},files:{},ini:{}});
+const blank=()=>({pubs:[],rep:{},att:{},aa:{},gm:{},files:{},ini:{},circ:{},pcols:null});
 const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 let quotaWarned=false;
 function lsSet(k,v){
@@ -507,11 +509,25 @@ R.irr=()=>{
   <div class="nt">Irregular: faltó informar al menos un mes desde su inicio (— = aún no aplica por ser nuevo o reactivado). Con 6 meses seguidos sin informar pasa a Inactivos (Organizador S-21 › Inactivos).</div></div>`;
 };
 
+function pset(k,v){S.circ=S.circ||{};S.circ[k]=v;save();const e=$("pcirc");if(e)e.innerHTML=pcTxt()}
+const pcTxt=()=>{const c=S.circ||{};return`Superintendente de circuito: <b>${esc(c.n||"—")}</b> &nbsp;·&nbsp; Teléfono: <b>${esc(c.t||"—")}</b>`};
 R.pub=()=>{
   if(!S.pubs.length)return NEED("📃");
-  const l=fil(),ina=inactSet();
-  return bar(sel("g","Grupo",gOpts())+qf(),l.length+" publicadores")+
-  `<div class="w"><table class="dk"><thead><tr><th class="l">Nombre</th><th>Grupo</th><th>Nacimiento</th><th>Bautismo</th></tr></thead><tbody>${l.map(p=>`<tr><td class="l">${esc(p.nome)}</td><td>${ina.has(p.key)?'<span class="tag">Inactivo</span>':p.fl.pioneiro?"Precursor Regular":gl(p.grupo)}</td><td>${fd(p.nasc)}</td><td>${fd(p.bat)}</td></tr>`).join("")}</tbody></table></div>`;
+  const q=norm(F.q||""),g=F.lg||"",c=S.circ||{};
+  const gs=[...new Set(S.pubs.map(p=>gl(p.grupo)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+  if(g&&!gs.includes(g))F.lg="";
+  const l=S.pubs.filter(p=>(!q||norm(p.nome).includes(q))&&(!F.lg||gl(p.grupo)===F.lg));
+  const ci=(lb,k,w,ph)=>`<div class="f"><label>${lb}</label><input type="text" ${RO?"disabled":""} style="width:${w}px;min-width:0" value="${esc(c[k]||"")}" placeholder="${ph}" oninput="pset('${k}',this.value)"></div>`;
+  /* aviso si el Excel no trae alguna de las columnas */
+  const pc=S.pcols,any=k=>S.pubs.some(p=>p[k]);
+  const miss=[["dir","dirección"],["tel","teléfono"],["emc","contacto de emergencia"],["eme","correo del contacto de emergencia"]].filter(x=>!any(x[0]));
+  let note="";
+  if(miss.length){
+    note=!pc?`<div class="wn">Para ver ${miss.map(x=>x[1]).join(", ")} vuelve a cargar tu Excel de Publicadores en <b>Organizador de Registros › Configuración › Datos y perfil</b>.</div>`
+      :`<div class="wn">No encontré en tu Excel de Publicadores datos de: <b>${miss.map(x=>x[1]).join(", ")}</b>. Revisa que la columna tenga encabezado y que contenga datos. Encabezados que leí: ${(pc.heads||[]).map(esc).join(", ")}.</div>`;
+  }
+  return note+bar(sel("lg","Grupo",[["","Todos"],...gs.map(x=>[x,"Grupo "+x])])+qf()+ci("Superintendente de circuito","n",230,"Nombre")+ci("Teléfono del superintendente","t",170,"Teléfono"),l.length+" publicadores")+
+  `<div class="pcirc" id="pcirc">${pcTxt()}</div><div class="w"><table class="dk" style="min-width:900px"><thead><tr><th class="l">Nombre</th><th class="l">Dirección</th><th>Grupo</th><th>Teléfono</th><th class="l">Contacto de emergencia</th><th class="l">Correo de contacto de emergencia</th></tr></thead><tbody>${l.map(p=>`<tr><td class="l">${esc(p.nome)}</td><td class="l">${esc(p.dir||"")}</td><td>${esc(gl(p.grupo))}</td><td>${esc(p.tel||"")}</td><td class="l">${esc(p.emc||"")}</td><td class="l">${esc(p.eme||"")}</td></tr>`).join("")}</tbody></table></div>`;
 };
 
 R.grp=()=>{
@@ -644,11 +660,21 @@ function lPub(f){
     const z=pick(wb,["nom","grupo"]);
     if(!z)return alert("No encontré la hoja de Publicadores (columnas Nombre y Grupo).");
     const h=z.h,c={n:fc(h,"nome","nombre"),g:fc(h,"grupo"),na:fc(h,"nascimento","nacimiento"),b:fc(h,"batismo","bautismo"),ho:fc(h,"homem","hombre"),mu:fc(h,"mulher","mujer"),an:fc(h,"anciao","anciano","ancia"),oo:fc(h,"o.o.","oo","otras","outras"),un:fc(h,"ungido"),se:fc(h,"servo","siervo"),pi:fc(h,"pioneiro regular","precursor regular","pioneiro","precursor"),si:fc(h,"situacao","situacion"),su:fc(h,"superintendente de grupo","superintendente"),ay:fc(h,"auxiliar de grupo","ayudante de grupo","ajudante de grupo","ayudante","ajudante")},o=[];
+    /* Columnas opcionales: dirección, teléfono y contacto de emergencia (acepta encabezados en español o portugués) */
+    const hk=Object.keys(h),isEm=k=>/emerg|contact|contato/.test(k),isMl=k=>/mail|correo/.test(k);
+    const X={
+      dir:hk.find(k=>!isEm(k)&&/direccion|endereco|domicilio|address|morada/.test(k)),
+      tel:hk.find(k=>!isEm(k)&&/telefon|fone|celular|movil|whatsapp|(^|\s)tel(\s|$)/.test(k)),
+      eme:hk.find(k=>isEm(k)&&isMl(k)),
+      emc:hk.filter(k=>isEm(k)&&!isMl(k))
+    };
+    const tx=v=>v==null?"":String(v).trim().replace(/\.0$/,""),hd=k=>k==null?null:String(z.rows[z.i][h[k]]).trim();
     for(let i=z.i+1;i<z.rows.length;i++){
       const r=z.rows[i];if(!r||r[c.n]==null||!String(r[c.n]).trim())continue;
       const g=k=>c[k]>=0&&one(r[c[k]]),sv=c.si>=0?r[c.si]:null;
-      o.push({nome:String(r[c.n]).trim(),key:nk(r[c.n]),grupo:c.g>=0?r[c.g]:null,nasc:c.na>=0?r[c.na]:"",bat:c.b>=0?r[c.b]:"",sit:sv==null||sv===""?null:one(sv),fl:{homem:g("ho"),mulher:g("mu"),anciao:g("an"),oo:g("oo"),ungido:g("un"),servo:g("se"),pioneiro:g("pi"),sup:g("su"),ayd:g("ay")}});
+      o.push({nome:String(r[c.n]).trim(),key:nk(r[c.n]),grupo:c.g>=0?r[c.g]:null,nasc:c.na>=0?r[c.na]:"",bat:c.b>=0?r[c.b]:"",sit:sv==null||sv===""?null:one(sv),dir:tx(r[h[X.dir]]),tel:tx(r[h[X.tel]]),emc:X.emc.map(k=>tx(r[h[k]])).filter(Boolean).join(" · "),eme:tx(r[h[X.eme]]),fl:{homem:g("ho"),mulher:g("mu"),anciao:g("an"),oo:g("oo"),ungido:g("un"),servo:g("se"),pioneiro:g("pi"),sup:g("su"),ayd:g("ay")}});
     }
+    S.pcols={dir:hd(X.dir),tel:hd(X.tel),eme:hd(X.eme),emc:X.emc.map(hd),heads:z.rows[z.i].filter(x=>x!=null&&String(x).trim()).map(x=>String(x).trim())};
     o.sort((a,b)=>a.nome.localeCompare(b.nome,"es"));S.pubs=o;after("pub",f);
   });
 }
@@ -818,7 +844,7 @@ function buildHtml(){
   c.querySelectorAll("script[src]").forEach(s=>s.remove());
   c.querySelectorAll('link[rel="manifest"],link[rel="icon"],link[rel="apple-touch-icon"]').forEach(s=>s.remove());
   const o=c.querySelector("#orp-embed");if(o)o.remove();
-  const data={pubs:S.pubs,rep:S.rep,att:S.att,ini:S.ini,files:S.files};
+  const data={pubs:S.pubs,rep:S.rep,att:S.att,ini:S.ini,files:S.files,circ:S.circ,pcols:S.pcols};
   const t=document.createElement("script");
   t.id="orp-embed";t.type="application/json";
   t.textContent=JSON.stringify({only:"s21",name:P.name,date:new Date().toISOString(),data}).replace(/</g,"\\u003c");
@@ -902,9 +928,9 @@ function cfgCopia(){
   <button class="a" onclick="compartir()" ${d}>Compartir copia</button><button class="a" onclick="bajar()" ${d}>Descargar copia</button>
   <label class="a">📥 Importar copia<input type="file" accept=".json,application/json" hidden onchange="importar(this.files[0]);this.value=''"></label>
   <div class="nt">Importar nunca borra tus datos: crea un perfil nuevo. También acepta copias .json de las versiones anteriores de ambas apps.</div></div>
-  <div class="box"><b>💾 Guardar HTML del Organizador S-21</b><div class="nt">Crea un archivo .html que trae incorporados los datos y solo las funciones del Organizador S-21 (Tarjetas S-21, Informe de Publicadores, Reuniones S-88 e Inactivos). Se abre en cualquier navegador sin instalar nada, en modo consulta, y permite imprimir.</div>
+  <div class="box"><b>💾 Guardar HTML del Organizador S-21</b><div class="nt">Crea un archivo .html que trae incorporados los datos y solo las funciones del Organizador S-21 (Tarjetas S-21, Informe de Publicadores, Reuniones S-88, Inactivos y Lista de publicadores). Se abre en cualquier navegador sin instalar nada, en modo consulta, y permite imprimir.</div>
   <button class="a pr" onclick="guardarHtml()" ${d}>💾 Guardar HTML en este equipo</button><button class="a" onclick="compartirHtml()" ${d}>📤 Compartir HTML</button>
-  <div class="nt"><b>Privacidad:</b> ese archivo contiene nombres y fechas de personas. Compártelo solo con quien corresponda y no lo subas a un sitio público.</div></div>`;
+  <div class="nt"><b>Privacidad:</b> ese archivo contiene nombres, fechas, direcciones y teléfonos de personas. Compártelo solo con quien corresponda y no lo subas a un sitio público.</div></div>`;
 }
 function cfgApp(){
   return`<div class="box"><b>📲 Aplicación</b><div class="nt">Versión 1.1 · funciona sin conexión una vez instalada. Tus datos viven solo en este dispositivo y navegador: nadie más puede verlos.</div>
@@ -922,8 +948,8 @@ R.cfg=()=>{
 /* ======================= Navegación ======================= */
 const GROUPS=[["reg","Organizador de Registros"],["s21","Organizador S-21"]];
 const TABS={
-  reg:[["inf","Informes"],["asis","Asistencia"],["preg","Precursores"],["aa","Análisis de la congregación"],["irr","Irregulares"],["pub","Lista de publicadores"],["grp","Grupos"],["cfg","⚙ Configuración"]],
-  s21:[["s21","Tarjetas S-21"],["rel","Informe de Publicadores"],["reu","Reuniones (S-88)"],["ina","Inactivos"]]
+  reg:[["inf","Informes"],["asis","Asistencia"],["preg","Precursores"],["aa","Análisis de la congregación"],["irr","Irregulares"],["grp","Grupos"],["cfg","⚙ Configuración"]],
+  s21:[["s21","Tarjetas S-21"],["rel","Informe de Publicadores"],["reu","Reuniones (S-88)"],["ina","Inactivos"],["pub","Lista de publicadores"]]
 };
 const LAST={reg:"inf",s21:"s21"};
 function setGr(g){LAST[GR]=TAB;GR=g;TAB=LAST[g];go();scrollTo(0,0)}
