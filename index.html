@@ -386,12 +386,13 @@ R.inf=()=>{
   if(F.mp==null||F.mp==="")F.mp=defPos(sy);
   const mp=+F.mp,m=ms[mp],ix=m.y*12+m.m,d=RT(sy,1),a=d.pub[mp],g=d.reg[mp],x=d.aux[mp];
   const tot={p:a.p+g.p+x.p,c:a.c+g.c+x.c,h:g.h+x.h};
-  let ac=0,ir=0;
-  S.pubs.forEach(p=>{if(na(p,m.y,m.m))return;if(!irr(p,m.y,m.m))ac++;else if(!inactiveAt(p,ix,false))ir++});
+  let rp=0,ir=0;
+  S.pubs.forEach(p=>{if(na(p,m.y,m.m))return;if(!irr(p,m.y,m.m))rp++;else if(!inactiveAt(p,ix,true))ir++});
+  const ac=rp+ir;   /* activos = los que informaron + los irregulares (aún no llegan a 6 meses seguidos sin informar) */
   const wk=MT(sy).wk[mp],pf=wk.n?r1(wk.t/wk.n):"—";
-  const no=S.pubs.filter(p=>!na(p,m.y,m.m)&&irr(p,m.y,m.m)&&!inactiveAt(p,ix,false))
+  const no=S.pubs.filter(p=>!na(p,m.y,m.m)&&irr(p,m.y,m.m)&&!inactiveAt(p,ix,true))
     .sort((p,q)=>gl(p.grupo).localeCompare(gl(q.grupo),undefined,{numeric:true})||p.nome.localeCompare(q.nome));
-  const rows=S.pubs.filter(p=>E(p,m.y,m.m)||(!na(p,m.y,m.m)&&!inactiveAt(p,ix,false))).map(p=>{
+  const rows=S.pubs.filter(p=>E(p,m.y,m.m)||(!na(p,m.y,m.m)&&!inactiveAt(p,ix,true))).map(p=>{
     const e=E(p,m.y,m.m)||{},au=yes(e.pr)&&!p.fl.pioneiro;
     return`<tr><td class="l">${esc(p.nome)}</td><td>${bx(yes(e.pa))}</td><td>${e.c>0?e.c:""}</td><td>${bx(au)}</td><td>${(p.fl.pioneiro||yes(e.pr))&&e.h!=null?e.h:""}</td><td class="l">${esc(e.n||"")}</td></tr>`}).join("");
   return bar(sel("y","Año de servicio",yo(syL()))+sel("mp","Mes",MO.map((x,i)=>[i,x[0]])),MN[m.m]+" de "+sy)+
@@ -402,7 +403,7 @@ R.inf=()=>{
   <tr class="tot"><td class="l">Total</td>${nc(tot.p)}${nc(tot.c)}${nc(r2(tot.h))}</tr></tbody></table></div>
   <h3>Publicadores que no informaron este mes</h3><div class="w"><table class="dk" style="max-width:420px"><thead><tr><th class="l">Nombre</th><th>Grupo</th></tr></thead><tbody>${no.map(p=>`<tr><td class="l">${esc(p.nome)}</td><td>${gl(p.grupo)?"Grupo "+esc(gl(p.grupo)):""}</td></tr>`).join("")}<tr class="tot"><td class="l">Total</td><td>${no.length}</td></tr></tbody></table></div><br>
   <div class="w"><table><thead><tr><th class="l">Nombre</th><th>Participación</th><th>Cursos</th><th>Aux.</th><th>Horas</th><th class="l">Notas</th></tr></thead><tbody>${rows}</tbody></table></div>
-  <div class="nt">Los publicadores inactivos (6 meses seguidos sin informar) no aparecen, salvo que hayan informado este mes.</div></div>`;
+  <div class="nt"><b>Activos</b> = quienes informaron este mes + los irregulares (pueden informar el mes siguiente). Solo deja de contarse como activo quien cumple 6 meses seguidos sin informar: pasa a Inactivo y no aparece aquí, salvo que haya informado este mes.</div></div>`;
 };
 
 R.asis=()=>{
@@ -493,7 +494,8 @@ R.aa=()=>{
 R.irr=()=>{
   if(!S.pubs.length)return NEED("⚠");
   const sy=Y(),ms=SYM(sy);let last=-1;
-  for(let i=11;i>=0&&last<0;i--)if(S.pubs.some(p=>E(p,ms[i].y,ms[i].m)))last=i;
+  const nw=new Date(),cur=nw.getFullYear()*12+nw.getMonth()+1;   /* mes en curso: no se evalúa ni los siguientes */
+  for(let i=11;i>=0&&last<0;i--)if(ms[i].y*12+ms[i].m<cur&&S.pubs.some(p=>E(p,ms[i].y,ms[i].m)))last=i;
   const rows=[];
   if(last>=0){
     const lix=ms[last].y*12+ms[last].m;
@@ -506,7 +508,7 @@ R.irr=()=>{
   rows.sort((a,b)=>b.s-a.s||a.p.nome.localeCompare(b.p.nome));
   return bar(sel("y","Año de servicio",yo(syL())),rows.length+" irregulares")+
   `<div class="rb"><h2>Irregulares</h2><div class="w"><table class="dk"><thead><tr><th class="l">Nombre</th>${MO.map(x=>`<th>${x[0].slice(0,3)}.</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr><td class="l">${esc(r.p.nome)}</td>${r.f.map(v=>v==="na"?'<td style="background:#f1efe8;color:#9aa0ad">—</td>':v===null?"<td>—</td>":`<td style="${v?"background:#f6b8bc":""}">${v?"<b>X</b>":""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
-  <div class="nt">Irregular: faltó informar al menos un mes desde su inicio (— = aún no aplica por ser nuevo o reactivado). Con 6 meses seguidos sin informar pasa a Inactivos (Organizador S-21 › Inactivos).</div></div>`;
+  <div class="nt">Solo se evalúan los meses ya terminados del año de servicio (hasta ${last>=0?MN[ms[last].m]:"—"}); el mes en curso y los siguientes no cuentan. Irregular: faltó informar al menos un mes desde su inicio (— = aún no aplica por ser nuevo o reactivado). Con 6 meses seguidos sin informar pasa a Inactivos (Organizador S-21 › Inactivos).</div></div>`;
 };
 
 function pset(k,v){S.circ=S.circ||{};S.circ[k]=v;save();const e=$("pcirc");if(e)e.innerHTML=pcTxt()}
